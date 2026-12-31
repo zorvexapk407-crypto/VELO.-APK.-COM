@@ -54,22 +54,26 @@ jobs:
           import json
           d=json.load(open("app/google-services.json"))
           p="com.aistudio.velosocial.qx7kmp"
-          assert any(
-            c.get("client_info",{}).get("android_client_info",{}).get("package_name")==p
-            for c in d.get("client",[])
-          ), "Wrong Firebase package"
-          print("PASS: VELO Firebase verified")
+          clients=[
+            c for c in d.get("client",[])
+            if c.get("client_info",{}).get("android_client_info",{}).get("package_name")==p
+          ]
+          assert clients, "Wrong Firebase package"
+          oauth=clients[0].get("oauth_client",[])
+          assert any(x.get("client_type")==3 for x in oauth), "Missing Web OAuth client"
+          assert any(x.get("client_type")==1 for x in oauth), "Missing Android OAuth client"
+          print("PASS: VELO Firebase package and OAuth clients verified")
           '
 
-      - name: Create debug signing key
+      - name: Restore permanent debug signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA -keysize 2048 -validity 10000
+          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+          test -s debug.keystore
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android | grep -E 'SHA1:|SHA256:'
+          echo "PASS: permanent debug keystore restored"
 
       - name: Build debug APK
         run: |
