@@ -1,0 +1,88 @@
+name: VELO Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Gradle setup
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK setup
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 37
+        run: |
+          sdkmanager --install "platforms;android-37"
+          yes | sdkmanager --licenses
+
+      - name: Configure Firebase
+        env:
+          FIREBASE_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          test -n "$FIREBASE_JSON"
+          printf '%s' "$FIREBASE_JSON" > app/google-services.json
+          python3 -c '
+          import json
+          d=json.load(open("app/google-services.json"))
+          p="com.aistudio.velosocial.qx7kmp"
+          assert any(
+            c.get("client_info",{}).get("android_client_info",{}).get("package_name")==p
+            for c in d.get("client",[])
+          ), "Wrong Firebase package"
+          print("PASS: VELO Firebase verified")
+          '
+
+      - name: Create debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VELO-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
