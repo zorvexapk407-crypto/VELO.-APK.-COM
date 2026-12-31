@@ -1,0 +1,6 @@
+{
+  "name": "Velo",
+  "description": "Dark-mode social app for Sparks, Videos, and Photos with private accounts, follows, and real-time settings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
